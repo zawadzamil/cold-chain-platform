@@ -67,8 +67,8 @@ code copied into a public repo.
 ## AI boundary
 
 Code generates and validates plans, and ranks them by rule immediately. After commit, a local model
-(llama.cpp server, about 1B parameters) may reorder those plans and explain them. It sees only already-safe
-plans and returns ids. A missing, unknown or repeated id, invalid JSON or a 20 s timeout keeps the rule
+(llama.cpp server, 1.5B parameters) may reorder those plans and explain them. It sees only already-safe
+plans and returns ids. A missing, unknown or repeated id, invalid JSON or a 60 s timeout keeps the rule
 ranking. The console labels each ranking `AI` or `RULES` and always shows the computed facts.
 
 ## Parts

@@ -1,0 +1,65 @@
+name: coldlane
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: coldchain
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the temporary server used for first-time setup only listens on a socket.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'coldchain']
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      retries: 15
+
+  # Migrates and seeds the database when it starts.
+  backend:
+    build: ./backend
+    environment:
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      AI_URL: http://ai:8080
+    ports:
+      - '7080:7080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:7080/health']
+      interval: 3s
+      retries: 30
+
+  frontend:
+    build: ./frontend
+    ports:
+      - '3000:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Nothing waits for this service. It downloads its model on the first start, and until then plans are ranked by rules.
+  ai:
+    image: ghcr.io/ggml-org/llama.cpp:server-b13681
+    command: ['-hf', 'Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M', '-c', '4096', '-np', '1']
+    environment:
+      LLAMA_CACHE: /models
+    volumes:
+      - ai-models:/models
+    restart: on-failure
+    healthcheck:
+      start_period: 30m
+
+volumes:
+  postgres-data:
+  ai-models:

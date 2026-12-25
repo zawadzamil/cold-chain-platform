@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
+    env:
+      TEST_DB_PORT: 5432
+      TEST_REDIS_PORT: 6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:int
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  # Runs the README command on a clean machine, then uses the app only through the console's port.
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      API: http://localhost:3000/api/1.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - name: Console and API answer
+        run: |
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/ | grep -q ColdLane
+          curl -fsS "$API/trucks" | jq -e 'length == 10'
+          curl -fsS 'http://localhost:3000/socket.io/?EIO=4&transport=polling' | grep -q sid
+      - name: All four scenarios pass every check
+        run: |
+          for scenario in surge retry-storm alert-storm dispatcher-conflict; do
+            curl -fsS -X POST "$API/simulations/$scenario" -H 'content-type: application/json' -d '{}' | tee report.json
+            jq -e '(.checks | length > 0) and all(.checks[]; .passed)' report.json
+          done
+      - name: The local model ranks a rescue
+        run: |
+          timeout 900 sh -c 'until docker compose exec -T ai curl -fsS http://localhost:8080/health; do sleep 5; done'
+          curl -fsS -X POST "$API/simulations/reset"
+          incident=$(curl -fsS -X POST "$API/alerts" -H 'content-type: application/json' \
+            -d "{\"eventId\":\"ci-1\",\"truckCode\":\"TRK-201\",\"type\":\"BREAKDOWN\",\"recordedAt\":$(date +%s000)}" | jq -r .incidentId)
+          for _ in $(seq 60); do
+            curl -fsS "$API/incidents/$incident" > incident.json
+            if jq -e 'all(.cases[].plans[]; .rankedBy == "AI")' incident.json; then
+              jq '.cases[] | {shipment: .shipment.reference, plans: [.plans[] | {rank, rationale}]}' incident.json
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+      - if: failure()
+        run: docker compose ps -a && docker compose logs --tail 80

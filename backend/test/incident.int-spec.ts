@@ -83,6 +83,13 @@ describe('Alerts and triage', () => {
     expect(eta - scheduled).toBe(60 * MINUTE_MS);
   });
 
+  it.each([Date.now() + 24 * 60 * MINUTE_MS, 1e300])('a sender clock that runs ahead (%d) does not block later delays', async (recordedAt) => {
+    expect((await alert({ type: 'TRAFFIC_DELAY', delayMinutes: 60, recordedAt })).status).toBe(202);
+    expect((await alert({ type: 'TRAFFIC_DELAY', delayMinutes: 30 })).status).toBe(202);
+    const { eta, scheduled } = await truck();
+    expect(eta - scheduled).toBe(30 * MINUTE_MS);
+  });
+
   it('never proposes a rescue truck that is itself too late', async () => {
     await alert({ truckCode: 'TRK-202', type: 'TRAFFIC_DELAY', delayMinutes: 600 });
     const { cases } = await detail((await alert()).body.incidentId);

@@ -4,7 +4,7 @@ Status: approved 2026-12-25. Items marked *(call)* were settled while writing th
 
 ## Intent
 
-First-round assignment for rajtech, due 2026-12-25. It must get its author shortlisted: correct under
+First-round assignment for rajtech, due 2026-12-25. It must be correct under
 concurrency, readable in review, and running after one Docker command.
 
 **Goals:** solve the client's four problems (overselling and partial bookings, retry storms, slow or unsafe

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+import { runTransaction } from '../common/utils/transaction.util';
 import { AllocationSource } from '../enums/allocation-source.enum';
 import { ShipmentStatus } from '../enums/shipment-status.enum';
 import { TemperatureZone } from '../enums/temperature-zone.enum';
@@ -31,7 +32,7 @@ export class DemoSeeder implements OnApplicationBootstrap {
 
   /** Replaces everything with fresh demo data whose deadlines are relative to now. */
   async reset(): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    await runTransaction(this.dataSource, async (manager) => {
       await manager.query(
         'TRUNCATE hubs, trucks, truck_zones, shipments, allocations, idempotency_records, incidents, alerts, rescue_cases, rescue_plans, audit_logs',
       );

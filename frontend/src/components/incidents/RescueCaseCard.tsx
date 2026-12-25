@@ -28,7 +28,6 @@ const RescueCaseCard = ({ rescueCase, openedAt }: { rescueCase: RescueCase; open
 
   const choose = (plan: RescuePlan) => {
     if (plan.rank === 1) return approveMutation.mutate({ plan, version: rescueCase.version });
-    setReason('');
     // The version is kept too, so a plan replaced while the dialog is open is refused.
     setOverride({ plan, version: rescueCase.version });
   };

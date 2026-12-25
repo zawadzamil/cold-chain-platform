@@ -73,7 +73,9 @@ export class IncidentService {
   }
 
   /** Records an alert once and, if it means trouble, has rescue plans ready by the time it returns. */
-  async handleAlert(dto: CreateAlertDto): Promise<{ alertId: string; incidentId: string | null; duplicate: boolean }> {
+  async handleAlert(alert: CreateAlertDto): Promise<{ alertId: string; incidentId: string | null; duplicate: boolean }> {
+    // A sender's clock can run ahead, and a time in the future would outrank every later alert.
+    const dto = { ...alert, recordedAt: Math.min(alert.recordedAt, Date.now()) };
     const { plannedCaseIds, ...result } = await runTransaction(this.dataSource, async (manager) => {
       const truck = await manager.findOneBy(Truck, { code: dto.truckCode });
       if (!truck) throw new ResourceNotFoundException(`Unknown truck: ${dto.truckCode}`);
@@ -196,13 +198,12 @@ export class IncidentService {
     });
     const lostCooling = incident.type !== IncidentType.TRAFFIC_DELAY;
     // The cargo has been warming since the sender saw the failure, however late the alert arrives.
-    const lostCoolingAt = Math.min(recordedAt, Date.now());
 
     const plannedCaseIds: string[] = [];
     for (const { shipment, pallets } of atRisk) {
       const existing = undecided.find(({ shipmentId }) => shipmentId === shipment.id);
       if (existing && !coolingJustLost && existing.pallets === pallets) continue;
-      const pickupDeadlineAt = existing?.pickupDeadlineAt ?? (lostCooling ? lostCoolingAt + HOLD_WITHOUT_COOLING_MS[shipment.zone] : null);
+      const pickupDeadlineAt = existing?.pickupDeadlineAt ?? (lostCooling ? recordedAt + HOLD_WITHOUT_COOLING_MS[shipment.zone] : null);
       const rescueCase = existing ?? manager.create(RescueCase, { incidentId: incident.id, shipmentId: shipment.id, pallets, status: RescueCaseStatus.OPEN });
       const { id } = await manager.save(Object.assign(rescueCase, { pickupDeadlineAt }));
       await this.rescueCaseService.replan(manager, id);

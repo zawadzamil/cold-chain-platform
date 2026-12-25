@@ -115,6 +115,12 @@ describe('Booking', () => {
     expect((await book(booking({ spoilageAt: Date.now() - 1 }))).status).toBe(400);
   });
 
+  it('answers unusable bodies with a client error, not a server error', async () => {
+    expect((await book(booking({ reference: 'NUL \u0000 inside' }))).status).toBe(400);
+    expect((await book(booking({ customerName: 'x'.repeat(200_000) }))).status).toBe(413);
+    expect((await t.http.post(URL).set('Content-Type', 'application/json').send('{"broken')).status).toBe(400);
+  });
+
   it('lists shipments and writes an audit entry', async () => {
     const { body } = await book(booking({ customerName: 'Findable Foods' }));
     const list = await t.http.get(`${URL}?searchKey=findable&size=5`);

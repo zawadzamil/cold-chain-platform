@@ -48,6 +48,13 @@ describe('CacheService', () => {
     await expect(failing.invalidate()).resolves.toBeUndefined();
   });
 
+  it('does not wait for a Redis that has frozen', async () => {
+    const hang = () => new Promise(() => {});
+    const frozen = new CacheService({ isReady: true, get: hang, set: hang, incr: hang } as unknown as RedisClient);
+    expect(await frozen.getOrLoad('fleet', async () => 'db')).toBe('db');
+    await expect(frozen.invalidate()).resolves.toBeUndefined();
+  });
+
   it('does not hide a database error or run the query twice', async () => {
     const load = jest.fn(async () => {
       throw new Error('database down');

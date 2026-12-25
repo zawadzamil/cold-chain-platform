@@ -40,6 +40,29 @@ describe('Simulator', () => {
     expect((await t.http.get('/api/1.0.0/shipments')).body.totalElements).toBe(2);
   });
 
+  it('reset works while bookings are arriving', async () => {
+    for (let round = 0; round < 3; round++) {
+      const bookings = Array.from({ length: 80 }, (_, i) =>
+        t.http
+          .post('/api/1.0.0/shipments')
+          .set('Idempotency-Key', `reset-${round}-${i}`)
+          .send({
+            reference: `RESET-${round}-${i}`,
+            customerName: 'Reset Test',
+            cargoType: 'SEAFOOD',
+            zone: 'FROZEN',
+            pallets: 1,
+            originHubCode: 'DHK',
+            destinationHubCode: 'SYL',
+            spoilageAt: Date.now() + 36_000_000,
+          })
+          .then(({ status }) => status),
+      );
+      const [reset] = await Promise.all([run('reset'), ...bookings]);
+      expect(reset.status).toBeLessThan(300);
+    }
+  });
+
   it('rejects sizes outside the limits', async () => {
     expect((await run('surge', { requests: 501 })).status).toBe(400);
     expect((await run('dispatcher-conflict', { managers: 1 })).status).toBe(400);

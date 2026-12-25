@@ -6,6 +6,7 @@ export type RedisClient = ReturnType<typeof createClient>;
 export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
 
 const TTL_SECONDS = 5;
+const TIMEOUT_MS = 500;
 // Test suites run in parallel on one Redis, each with its own database.
 const VERSION_KEY = `${envConfig.DB_NAME}:version`;
 
@@ -43,11 +44,18 @@ export class CacheService implements OnModuleDestroy {
 
   private async attempt<T>(command: () => Promise<T>): Promise<T | null> {
     if (!this.redis.isReady) return null;
+    let timer: NodeJS.Timeout | undefined;
+    // The client's own timeout does not cover a command that was already sent to a frozen server.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`no answer within ${TIMEOUT_MS} ms`)), TIMEOUT_MS);
+    });
     try {
-      return await command();
+      return await Promise.race([command(), timeout]);
     } catch (error) {
       this.logger.warn(`Redis command failed, using Postgres: ${(error as Error).message}`);
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

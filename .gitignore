@@ -7,3 +7,13 @@ coverage
 *.pdf
 *.tsbuildinfo
 .superpowers
+
+# Other env files, logs, editors and OS files
+.env.*
+!.env.example
+*.log
+.idea/
+.vscode/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

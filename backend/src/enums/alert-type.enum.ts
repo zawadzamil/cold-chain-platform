@@ -1,0 +1,5 @@
+export enum AlertType {
+  TEMPERATURE = 'TEMPERATURE',
+  BREAKDOWN = 'BREAKDOWN',
+  TRAFFIC_DELAY = 'TRAFFIC_DELAY',
+}

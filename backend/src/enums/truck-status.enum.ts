@@ -1,0 +1,5 @@
+export enum TruckStatus {
+  ACTIVE = 'ACTIVE',
+  COOLING_FAILED = 'COOLING_FAILED',
+  BROKEN_DOWN = 'BROKEN_DOWN',
+}

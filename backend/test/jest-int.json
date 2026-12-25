@@ -1,0 +1,11 @@
+{
+  "rootDir": ".",
+  "testRegex": ".*\\.int-spec\\.ts$",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "transform": { "^.+\\.ts$": "ts-jest" },
+  "testEnvironment": "node",
+  "maxWorkers": 4,
+  "testTimeout": 30000,
+  "globalSetup": "<rootDir>/support/global-setup.ts",
+  "setupFiles": ["<rootDir>/support/test-env.ts"]
+}

@@ -9,6 +9,7 @@ import { ChangePublisher } from '../socket/change-publisher.service';
 import { RescueCaseResponse, serializeRescueCase } from './dto/rescue-case.serializer';
 import { RescueCase } from './entities/rescue-case.entity';
 import { RescuePlan } from './entities/rescue-plan.entity';
+import { PlanRankerService } from './plan-ranker.service';
 import { RescueCaseRepository } from './rescue-case.repository';
 import { CargoAtRisk, planRescue } from './rescue-planner';
 
@@ -33,6 +34,7 @@ export class RescueCaseService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly rescueCaseRepository: RescueCaseRepository,
+    private readonly planRankerService: PlanRankerService,
     private readonly changePublisher: ChangePublisher,
   ) {}
 
@@ -54,6 +56,7 @@ export class RescueCaseService {
       await this.replan(manager, id);
     });
     await this.changePublisher.publish('incidents');
+    void this.planRankerService.rank(id);
     return await this.findOne(id);
   }
 

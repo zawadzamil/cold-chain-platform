@@ -20,6 +20,7 @@ import { ApproveRescueDto } from './dto/approve-rescue.dto';
 import { RescueCaseResponse } from './dto/rescue-case.serializer';
 import { RescueCase } from './entities/rescue-case.entity';
 import { RescueLeg, RescuePlan } from './entities/rescue-plan.entity';
+import { PlanRankerService } from './plan-ranker.service';
 import { RescueCaseRepository } from './rescue-case.repository';
 import { RescueCaseService, toCargoAtRisk } from './rescue-case.service';
 import { recheckPlan } from './rescue-planner';
@@ -34,6 +35,7 @@ export class RescueApprovalService {
     private readonly rescueCaseRepository: RescueCaseRepository,
     private readonly rescueCaseService: RescueCaseService,
     private readonly truckZoneRepository: TruckZoneRepository,
+    private readonly planRankerService: PlanRankerService,
     private readonly auditService: AuditService,
     private readonly changePublisher: ChangePublisher,
   ) {}
@@ -140,10 +142,14 @@ export class RescueApprovalService {
 
   /** Several managers can be refused for the same outdated plan. Only the first of them needs to trigger new plans. */
   private async replanIfUnchanged(caseId: string, version: number): Promise<void> {
-    await runTransaction(this.dataSource, async (manager) => {
+    const replanned = await runTransaction(this.dataSource, async (manager) => {
       const locked = await manager.findOneOrFail(RescueCase, { where: { id: caseId }, lock: { mode: 'pessimistic_write' } });
-      if (locked.version === version && locked.status !== RescueCaseStatus.APPROVED) await this.rescueCaseService.replan(manager, caseId);
+      if (locked.version !== version || locked.status === RescueCaseStatus.APPROVED) return false;
+      await this.rescueCaseService.replan(manager, caseId);
+      return true;
     });
+    if (!replanned) return;
     await this.changePublisher.publish('incidents');
+    void this.planRankerService.rank(caseId);
   }
 }

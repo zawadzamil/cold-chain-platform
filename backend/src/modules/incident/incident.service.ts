@@ -14,6 +14,7 @@ import { TruckStatus } from '../../enums/truck-status.enum';
 import { InvalidRequestException, ResourceNotFoundException } from '../../exceptions';
 import { AuditService } from '../audit/audit.service';
 import { RescueCase } from '../rescue/entities/rescue-case.entity';
+import { PlanRankerService } from '../rescue/plan-ranker.service';
 import { RescueCaseService } from '../rescue/rescue-case.service';
 import { Allocation } from '../shipment/entities/allocation.entity';
 import { Shipment } from '../shipment/entities/shipment.entity';
@@ -38,6 +39,11 @@ interface CargoOnTruck {
   pallets: number;
 }
 
+interface Triage {
+  incidentId: string | null;
+  plannedCaseIds: string[];
+}
+
 @Injectable()
 export class IncidentService {
   constructor(
@@ -45,6 +51,7 @@ export class IncidentService {
     private readonly incidentRepository: IncidentRepository,
     private readonly truckZoneRepository: TruckZoneRepository,
     private readonly rescueCaseService: RescueCaseService,
+    private readonly planRankerService: PlanRankerService,
     private readonly auditService: AuditService,
     private readonly changePublisher: ChangePublisher,
   ) {}
@@ -67,7 +74,7 @@ export class IncidentService {
 
   /** Records an alert once and, if it means trouble, has rescue plans ready by the time it returns. */
   async handleAlert(dto: CreateAlertDto): Promise<{ alertId: string; incidentId: string | null; duplicate: boolean }> {
-    const { changed, ...result } = await runTransaction(this.dataSource, async (manager) => {
+    const { plannedCaseIds, ...result } = await runTransaction(this.dataSource, async (manager) => {
       const truck = await manager.findOneBy(Truck, { code: dto.truckCode });
       if (!truck) throw new ResourceNotFoundException(`Unknown truck: ${dto.truckCode}`);
 
@@ -77,18 +84,21 @@ export class IncidentService {
       );
       if (!created) {
         const original = await manager.findOneByOrFail(Alert, { eventId: dto.eventId });
-        return { alertId: original.id, incidentId: original.incidentId, duplicate: true, changed: false };
+        return { alertId: original.id, incidentId: original.incidentId, duplicate: true, plannedCaseIds: null };
       }
 
       const failure = await this.classify(manager, truck.id, dto);
-      if (!failure) return { alertId: created.id as string, incidentId: null, duplicate: false, changed: false };
+      if (!failure) return { alertId: created.id as string, incidentId: null, duplicate: false, plannedCaseIds: null };
 
-      const incidentId = await this.triage(manager, truck.id, failure, dto.delayMinutes);
+      const { incidentId, plannedCaseIds } = await this.triage(manager, truck.id, failure, dto.delayMinutes);
       await manager.update(Alert, created.id, { incidentId });
-      return { alertId: created.id as string, incidentId, duplicate: false, changed: true };
+      return { alertId: created.id as string, incidentId, duplicate: false, plannedCaseIds };
     });
 
-    if (changed) await this.changePublisher.publish('fleet', 'shipments', 'incidents');
+    if (plannedCaseIds) {
+      await this.changePublisher.publish('fleet', 'shipments', 'incidents');
+      plannedCaseIds.forEach((caseId) => void this.planRankerService.rank(caseId));
+    }
     return result;
   }
 
@@ -101,7 +111,7 @@ export class IncidentService {
     return temperatureC! < min || temperatureC! > max ? IncidentType.COOLING_FAILURE : null;
   }
 
-  private async triage(manager: EntityManager, truckId: string, failure: IncidentType, delayMinutes = 0): Promise<string | null> {
+  private async triage(manager: EntityManager, truckId: string, failure: IncidentType, delayMinutes = 0): Promise<Triage> {
     // Bookings lock the same rows, so each one either commits first and is seen below, or waits and sees the failure.
     await this.truckZoneRepository.lockZones(manager, { truckIds: [truckId] });
     const truck = await manager.findOneByOrFail(Truck, { id: truckId });
@@ -116,10 +126,9 @@ export class IncidentService {
     const atRisk = lostCooling ? cargo : cargo.filter(({ shipment }) => truck.etaAt > shipment.spoilageAt);
 
     const incident = await this.recordIncident(manager, truck, failure, atRisk.length > 0, lostCooling && !wasCooling);
-    if (!incident || atRisk.length === 0) return incident?.id ?? null;
+    if (!incident || atRisk.length === 0) return { incidentId: incident?.id ?? null, plannedCaseIds: [] };
 
-    await this.openCases(manager, incident, atRisk, lostCooling && wasCooling);
-    return incident.id;
+    return { incidentId: incident.id, plannedCaseIds: await this.openCases(manager, incident, atRisk, lostCooling && wasCooling) };
   }
 
   /** Joins the truck's open incident or starts one. A delay that endangers nothing needs no incident. */
@@ -164,8 +173,8 @@ export class IncidentService {
     return incident;
   }
 
-  /** Adds a case per endangered shipment and plans it. Cases that this alert does not affect keep their plans. */
-  private async openCases(manager: EntityManager, incident: Incident, atRisk: CargoOnTruck[], coolingJustLost: boolean): Promise<void> {
+  /** Adds a case per endangered shipment and plans it. Cases that this alert does not affect keep their plans. Returns the planned ones. */
+  private async openCases(manager: EntityManager, incident: Incident, atRisk: CargoOnTruck[], coolingJustLost: boolean): Promise<string[]> {
     const shipmentIds = atRisk.map(({ shipment }) => shipment.id);
     await manager.find(Shipment, { where: { id: In(shipmentIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' } });
     await manager.update(Shipment, { id: In(shipmentIds) }, { status: ShipmentStatus.AT_RISK });
@@ -177,6 +186,7 @@ export class IncidentService {
     });
     const lostCooling = incident.type !== IncidentType.TRAFFIC_DELAY;
 
+    const plannedCaseIds: string[] = [];
     for (const { shipment, pallets } of atRisk) {
       const existing = undecided.find(({ shipmentId }) => shipmentId === shipment.id);
       if (existing && !coolingJustLost && existing.pallets === pallets) continue;
@@ -184,7 +194,9 @@ export class IncidentService {
       const rescueCase = existing ?? manager.create(RescueCase, { incidentId: incident.id, shipmentId: shipment.id, pallets, status: RescueCaseStatus.OPEN });
       const { id } = await manager.save(Object.assign(rescueCase, { pickupDeadlineAt }));
       await this.rescueCaseService.replan(manager, id);
+      plannedCaseIds.push(id);
     }
+    return plannedCaseIds;
   }
 
   private async findCargo(manager: EntityManager, truckId: string): Promise<CargoOnTruck[]> {

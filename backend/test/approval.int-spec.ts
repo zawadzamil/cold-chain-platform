@@ -170,7 +170,7 @@ describe('Rescue approval', () => {
         actor: 'Nadia',
         action: 'RESCUE_OVERRIDDEN',
         outcome: 'ACCEPTED',
-        details: expect.objectContaining({ reason: 'TRK-202 driver is over hours', rank: 2 }),
+        details: expect.objectContaining({ reference: 'PHARMA-001', reason: 'TRK-202 driver is over hours', rank: 2 }),
       }),
     ]);
   });

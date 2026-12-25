@@ -48,7 +48,7 @@ export class RescueApprovalService {
       action: isOverride ? 'RESCUE_OVERRIDDEN' : 'RESCUE_APPROVED',
       entityType: 'rescue_case',
       entityId: caseId,
-      details: { planId: plan.id, rank: plan.rank, legs: plan.legs, reason: dto.reason },
+      details: { reference: plan.rescueCase.shipment.reference, planId: plan.id, rank: plan.rank, legs: plan.legs, reason: dto.reason },
     };
 
     try {
@@ -69,7 +69,10 @@ export class RescueApprovalService {
   }
 
   private async findPlan(caseId: string, planId: string): Promise<RescuePlan> {
-    const plan = await this.dataSource.manager.findOne(RescuePlan, { where: { id: planId, caseId }, relations: { rescueCase: { incident: true } } });
+    const plan = await this.dataSource.manager.findOne(RescuePlan, {
+      where: { id: planId, caseId },
+      relations: { rescueCase: { incident: true, shipment: true } },
+    });
     if (!plan) throw new ResourceNotFoundException('Rescue plan not found for this case');
     return plan;
   }

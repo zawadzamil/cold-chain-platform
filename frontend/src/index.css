@@ -131,6 +131,10 @@ body {
     padding: 16px 12px;
   }
 
+  .ant-card-head {
+    padding-block: 10px;
+  }
+
   .hide-on-phone {
     display: none;
   }

@@ -4,10 +4,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { databaseConfig } from './configs/database.config';
 import { CustomGlobalExceptionFilter } from './exceptions/global.exception';
 import { HealthController } from './modules/health/health.controller';
+import { AuditModule } from './modules/audit/audit.module';
+import { ShipmentModule } from './modules/shipment/shipment.module';
 import { SeederModule } from './seeder/seeder.module';
 
 @Module({
-  imports: [TypeOrmModule.forRoot(databaseConfig), SeederModule],
+  imports: [TypeOrmModule.forRoot(databaseConfig), SeederModule, AuditModule, ShipmentModule],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: CustomGlobalExceptionFilter }],
 })

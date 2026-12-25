@@ -96,9 +96,9 @@ export class Init1766620800000 implements MigrationInterface {
         version int NOT NULL DEFAULT 0,
         planned_at bigint,
         approved_by varchar,
-        approved_at bigint,
-        CONSTRAINT uq_rescue_cases UNIQUE (incident_id, shipment_id)
+        approved_at bigint
       );
+      CREATE UNIQUE INDEX uq_rescue_cases_undecided ON rescue_cases (incident_id, shipment_id) WHERE status <> 'APPROVED';
 
       CREATE TABLE rescue_plans (${BASE},
         case_id uuid NOT NULL REFERENCES rescue_cases (id),

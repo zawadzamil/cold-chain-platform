@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/configs/app.config';
+import { CacheService } from '../../src/modules/cache/cache.service';
 import { DemoSeeder } from '../../src/seeder/demo.seeder';
 
 export interface TestApp {
@@ -24,7 +25,10 @@ export async function createTestApp(): Promise<TestApp> {
     app,
     dataSource: app.get(DataSource),
     http: request(app.getHttpServer()),
-    reset: () => app.get(DemoSeeder).reset(),
+    reset: async () => {
+      await app.get(DemoSeeder).reset();
+      await app.get(CacheService).invalidate();
+    },
     close: () => app.close(),
   };
 }

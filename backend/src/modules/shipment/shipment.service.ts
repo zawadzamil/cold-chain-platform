@@ -11,6 +11,7 @@ import { InvalidRequestException, ResourceConflictException, ResourceNotFoundExc
 import { AuditService } from '../audit/audit.service';
 import { Hub } from '../hub/entities/hub.entity';
 import { IdempotencyService } from '../idempotency/idempotency.service';
+import { ChangePublisher } from '../socket/change-publisher.service';
 import { TruckZoneRepository } from '../truck/truck-zone.repository';
 import { Truck } from '../truck/entities/truck.entity';
 import { allocatePallets, PalletAllocation } from './allocate-pallets';
@@ -34,6 +35,7 @@ export class ShipmentService {
     private readonly truckZoneRepository: TruckZoneRepository,
     private readonly idempotencyService: IdempotencyService,
     private readonly auditService: AuditService,
+    private readonly changePublisher: ChangePublisher,
   ) {}
 
   async findAll(query: ShipmentQueryDto) {
@@ -44,9 +46,11 @@ export class ShipmentService {
   /** Books every pallet or none. The key claim, space, shipment and audit entry all commit together. */
   async book(idempotencyKey: string, dto: CreateShipmentDto): Promise<{ replayed: boolean; body: ShipmentResponse }> {
     try {
-      return await runTransaction(this.dataSource, (manager) =>
+      const result = await runTransaction(this.dataSource, (manager) =>
         this.idempotencyService.execute(manager, idempotencyKey, dto, () => this.createShipment(manager, dto)),
       );
+      if (!result.replayed) await this.changePublisher.publish('fleet', 'shipments');
+      return result;
     } catch (error) {
       if (isPostgresError(error, PG_UNIQUE_VIOLATION, 'uq_shipments_reference')) throw this.alreadyBooked(dto.reference);
       throw error;

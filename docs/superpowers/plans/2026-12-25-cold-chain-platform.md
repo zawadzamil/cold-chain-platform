@@ -79,7 +79,7 @@ docker-compose.yml  .github/workflows/ci.yml  README.md  git-log.md
 | `idempotency_records` | `key` primary key, `request_hash`, `status_code`, `response_body` jsonb |
 | `incidents` | `truck_id`, `type`, `status`, `alert_count`, `opened_at`; unique (`truck_id`) `WHERE status = 'OPEN'` |
 | `alerts` | `event_id` unique, `truck_id`, `incident_id` nullable, `type`, `payload` jsonb |
-| `rescue_cases` | `incident_id`, `shipment_id`, `pallets`, `pickup_deadline_at` nullable, `status`, `version`, `approved_by`; unique (`incident_id`, `shipment_id`) |
+| `rescue_cases` | `incident_id`, `shipment_id`, `pallets`, `pickup_deadline_at` nullable, `status`, `version`, `planned_at`, `approved_by`, `approved_at`; unique (`incident_id`, `shipment_id`) |
 | `rescue_plans` | `case_id`, `rank`, `score`, `rationale`, `ranked_by`, `status`, `legs` jsonb `[{ truckId, truckCode, pallets, distanceKm, pickupAt, deliverAt }]`; unique (`case_id`) `WHERE status = 'APPROVED'` |
 | `audit_logs` | `actor`, `action`, `outcome` (`ACCEPTED` or `REFUSED`), `entity_type`, `entity_id`, `details` jsonb; trigger rejects UPDATE and DELETE |
 
@@ -245,7 +245,7 @@ isPlanStillSafe(cargo, legs, trucks, now): boolean
 
 **Files:** Create `pages/{incidents,audit,simulator}` with their hooks, services and components.
 
-- [ ] **Step 1:** Incidents: list plus detail. Each case shows a countdown to its deadline, ranked plans with computed facts, `AI` or `RULES` label, rejected trucks with plain-language reasons, and Approve. Choosing a lower plan asks for a reason. A 409 shows the server's message and refreshes the case.
+- [ ] **Step 1:** Incidents: list plus detail. Each case shows a countdown to its deadline, ranked plans with computed facts, `AI` or `RULES` label, rejected trucks with plain-language reasons, and Approve. The incident header shows time from first alert to plans ready and to approval, because the client sells sub-minute recovery. Choosing a lower plan asks for a reason. A 409 shows the server's message and refreshes the case.
 - [ ] **Step 2:** Audit: table showing refused attempts as clearly as accepted ones.
 - [ ] **Step 3:** Simulator: one card per client problem, saying what goes wrong today, a "Reset data and run" button, then status counts, latency and pass or fail checks.
 - [ ] **Step 4:** Build and lint in parallel. In the browser, run all four scenarios and approve a rescue with a second tab open. The second tab must update without a reload. Commit `feat: add incidents, audit and simulator pages`.
@@ -278,4 +278,4 @@ isPlanStillSafe(cargo, legs, trucks, now): boolean
 - [ ] **Step 3:** Ask the user to export the agent logs with `/export` into `git-log.md`: the design session and the build session. Search the result for client code, email addresses and secrets. Show the user anything found and let them decide. Never edit the log silently; state any removal at the top of the file.
 - [ ] **Step 4:** After the user pushes, confirm all CI jobs pass. The user sends the repository link to `assistant.hr@rajtechbd.com`.
 
-**If time runs short:** skip Task 11 first and say so in the README, then trim visual work in Tasks 8 and 9. Never skip Tasks 10 or 12.
+**If time runs short:** trim visual work in Tasks 8 and 9. Do not skip Task 11: the brief lists an AI-assisted planner as core scope. Never skip Tasks 10 or 12.

@@ -47,6 +47,8 @@ code copied into a public repo.
 - **Safe rescue truck:** `ACTIVE`, not the failed truck, same destination, right zone, free slots, within
   150 km, reaches the cargo before the pickup deadline, delivers before `spoilageAt`, and its detour does
   not spoil cargo it already carries. Travel at 50 km/h plus 20 min handover.
+- **Recovery time:** each case records when plans were ready and when it was approved, so the client's
+  "sub-minute recovery" claim is measured, not assumed.
 - **Override:** approving any plan other than rank 1 requires a reason.
 
 ## Concurrency

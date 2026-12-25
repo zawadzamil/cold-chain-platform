@@ -12,7 +12,6 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "sourceMap": true,
-    "incremental": true,
     "outDir": "./dist",
     "baseUrl": "./"
   },

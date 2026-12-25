@@ -1,0 +1,143 @@
+body {
+  margin: 0;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding-inline: 24px;
+  border-bottom: 1px solid #e4e8ef;
+}
+
+.app-content {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding-inline: 20px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+}
+
+/* Digits keep their width, so counts and countdowns do not jitter. */
+.numeric,
+.ant-table-cell,
+.ant-statistic-content {
+  font-variant-numeric: tabular-nums;
+}
+
+.capacity-meter {
+  min-width: 170px;
+}
+
+.capacity-meter-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.capacity-meter-track {
+  height: 6px;
+  margin-top: 3px;
+  overflow: hidden;
+  background: #e4e8ef;
+  border-radius: 3px;
+}
+
+.capacity-meter-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 16px;
+  border: 1px solid #e4e8ef;
+  border-radius: 8px;
+}
+
+.plan + .plan {
+  margin-top: 10px;
+}
+
+.plan-recommended {
+  background: #f5f9ff;
+  border-color: #9dbfe8;
+}
+
+.plan-body {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-list li {
+  display: flex;
+  gap: 8px;
+  padding-block: 3px;
+}
+
+@media (max-width: 600px) {
+  .app-header {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+
+  .app-content {
+    padding: 16px 12px;
+  }
+
+  .hide-on-phone {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capacity-meter-fill {
+    transition: none;
+  }
+}

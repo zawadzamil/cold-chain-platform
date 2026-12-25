@@ -29,6 +29,7 @@ const truck = (code: string, km: number, overrides: Partial<RescueTruck> = {}): 
   lat: 23 + km * KM_IN_DEGREES,
   lng: 91,
   reliability: 0.9,
+  etaAt: NOW,
   free: { [TemperatureZone.CHILLED]: 8 },
   earliestSpoilageAt: null,
   ...overrides,
@@ -45,6 +46,11 @@ describe('checkTruck', () => {
     expect(minutesFromNow(result.pickupAt)).toBe(60);
     // 20 min handover, then 111.2 km at 50 km/h.
     expect(minutesFromNow(result.deliverAt)).toBe(60 + 20 + 133);
+  });
+
+  it('delivers no earlier than the truck itself is expected', () => {
+    expect(checkTruck(cargo(), truck('A', 10, { etaAt: NOW + 9 * HOUR }), NOW)).toMatchObject({ ok: true, deliverAt: NOW + 9 * HOUR });
+    expect(checkTruck(cargo(), truck('A', 10, { etaAt: NOW + 11 * HOUR }), NOW)).toEqual({ ok: false, reason: 'MISSES_DELIVERY' });
   });
 
   it.each([

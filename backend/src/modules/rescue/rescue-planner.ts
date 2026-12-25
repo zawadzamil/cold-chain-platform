@@ -27,6 +27,7 @@ export interface RescueTruck {
   lat: number;
   lng: number;
   reliability: number;
+  etaAt: number;
   free: Partial<Record<TemperatureZone, number>>;
   /** When the first shipment already on board spoils. */
   earliestSpoilageAt: number | null;
@@ -59,7 +60,9 @@ export function checkTruck(cargo: CargoAtRisk, truck: RescueTruck, now: number):
   const pickupAt = Math.round(now + driveMs(distanceKm));
   if (cargo.pickupDeadlineAt !== null && pickupAt > cargo.pickupDeadlineAt) return reject('MISSES_PICKUP');
 
-  const deliverAt = Math.round(pickupAt + HANDOVER_MS + driveMs(haversineKm(cargo, { lat: cargo.destLat, lng: cargo.destLng })));
+  const directAt = Math.round(pickupAt + HANDOVER_MS + driveMs(haversineKm(cargo, { lat: cargo.destLat, lng: cargo.destLng })));
+  // A truck that is already running late does not catch up by taking on more cargo.
+  const deliverAt = Math.max(directAt, truck.etaAt);
   if (deliverAt > cargo.spoilageAt) return reject('MISSES_DELIVERY');
   if (truck.earliestSpoilageAt !== null && deliverAt > truck.earliestSpoilageAt) return reject('SPOILS_OWN_CARGO');
 

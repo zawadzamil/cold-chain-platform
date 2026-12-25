@@ -89,13 +89,17 @@ export class RescueApprovalService {
 
     if (locked.status === RescueCaseStatus.APPROVED)
       throw new ResourceConflictException(`This rescue was already approved by ${locked.approvedBy}. Nothing was changed.`);
-    if (locked.version !== version) throw new ResourceConflictException('The plans changed while you were deciding. Review the new ones.');
+    const isCurrent = await manager.existsBy(RescuePlan, { id: plan.id, status: RescuePlanStatus.PROPOSED });
+    if (locked.version !== version || !isCurrent) throw new ResourceConflictException('The plans changed while you were deciding. Review the new ones.');
 
     const [rescueCase] = await this.rescueCaseRepository.findDetailed({ id: caseId }, manager);
     const trucks = await this.rescueCaseRepository.loadRescueTrucks(manager, rescueTruckIds);
     const palletsNow = await this.rescueCaseRepository.countPalletsOnTruck(manager, rescueCase);
     const legs = palletsNow === rescueCase.pallets ? recheckPlan(toCargoAtRisk(rescueCase), plan.legs, trucks, Date.now()) : null;
-    if (!legs) throw new PlanOutdatedException('This plan is no longer safe: a rescue truck lost space, failed or is now too late. New plans are ready.');
+    if (!legs)
+      throw new PlanOutdatedException(
+        'This plan is no longer safe: a rescue truck lost space, failed or is now too late. Nothing was moved. Review the updated case.',
+      );
 
     await this.moveCargo(manager, rescueCase, legs);
     await this.close(manager, rescueCase, plan.id, legs, actor);
@@ -121,8 +125,9 @@ export class RescueApprovalService {
       );
       await this.truckZoneRepository.addBooked(manager, leg.truckId, shipment.zone, leg.pallets);
       const truck = await manager.findOneByOrFail(Truck, { id: leg.truckId });
-      truck.scheduledEtaAt = Math.max(truck.scheduledEtaAt, leg.deliverAt);
-      truck.etaAt = Math.max(truck.etaAt, leg.deliverAt);
+      // Both move by the detour, so a delay the truck already had stays visible. deliverAt is never before etaAt.
+      truck.scheduledEtaAt += leg.deliverAt - truck.etaAt;
+      truck.etaAt = leg.deliverAt;
       await manager.save(truck);
     }
   }

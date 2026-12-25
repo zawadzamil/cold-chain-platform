@@ -23,15 +23,14 @@ const RescueCaseCard = ({ rescueCase, openedAt }: { rescueCase: RescueCase; open
   const { shipment, status, plans, rejected, pallets, approvedBy, approvedAt } = rescueCase;
   const now = useNow();
   const { approveMutation, replanMutation } = useRescueMutation(rescueCase);
-  const [override, setOverride] = useState<RescuePlan | null>(null);
+  const [override, setOverride] = useState<{ plan: RescuePlan; version: number } | null>(null);
   const [reason, setReason] = useState('');
 
-  const approve = (plan: RescuePlan, overrideReason?: string) =>
-    approveMutation.mutate({ plan, reason: overrideReason }, { onSettled: () => setOverride(null) });
   const choose = (plan: RescuePlan) => {
-    if (plan.rank === 1) return approve(plan);
+    if (plan.rank === 1) return approveMutation.mutate({ plan, version: rescueCase.version });
     setReason('');
-    setOverride(plan);
+    // The version is kept too, so a plan replaced while the dialog is open is refused.
+    setOverride({ plan, version: rescueCase.version });
   };
 
   return (
@@ -103,12 +102,12 @@ const RescueCaseCard = ({ rescueCase, openedAt }: { rescueCase: RescueCase; open
       )}
 
       <Modal
-        title={`Choose ${override?.legs.map(({ truckCode }) => truckCode).join(' and ')} instead?`}
+        title={`Choose ${override?.plan.legs.map(({ truckCode }) => truckCode).join(' and ')} instead?`}
         open={override !== null}
         okText="Approve this plan"
         okButtonProps={{ disabled: !reason.trim() }}
         confirmLoading={approveMutation.isPending}
-        onOk={() => override && approve(override, reason)}
+        onOk={() => override && approveMutation.mutate({ ...override, reason }, { onSettled: () => setOverride(null) })}
         onCancel={() => setOverride(null)}
       >
         <label htmlFor={`reason-${rescueCase.id}`}>Reason, kept in the audit trail</label>

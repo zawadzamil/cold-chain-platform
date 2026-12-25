@@ -91,7 +91,7 @@ export class ShipmentService {
 
     // Read trucks only after locking: one may have failed or been delayed while this booking waited.
     const trucks = await manager.findBy(Truck, { id: In(zones.map(({ truckId }) => truckId)), status: TruckStatus.ACTIVE });
-    const usableIds = new Set(trucks.filter(({ etaAt }) => etaAt <= spoilageAt).map(({ id }) => id));
+    const usableIds = new Set(trucks.filter(({ etaAt }) => etaAt > Date.now() && etaAt <= spoilageAt).map(({ id }) => id));
     const space = zones.filter(({ truckId }) => usableIds.has(truckId)).map(({ truckId, capacity, booked }) => ({ truckId, free: capacity - booked }));
 
     const allocations = allocatePallets(pallets, space);

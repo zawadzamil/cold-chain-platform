@@ -96,6 +96,11 @@ describe('Booking', () => {
     expect((await book(booking({ spoilageAt: Date.now() + HOUR_MS }))).status).toBe(409);
   });
 
+  it('never books a truck that has already arrived', async () => {
+    await t.dataSource.query(`UPDATE trucks SET eta_at = $1 WHERE code LIKE 'TRK-1%'`, [Date.now() - HOUR_MS]);
+    expect((await book(booking())).status).toBe(409);
+  });
+
   it('mixed split bookings across zones do not deadlock', async () => {
     const responses = await Promise.all(
       Array.from({ length: 40 }, (_, i) => book(booking({ destinationHubCode: 'CTG', zone: i % 2 ? 'FROZEN' : 'CHILLED', pallets: 1 + (i % 7) }))),

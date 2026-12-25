@@ -1,1 +1,0 @@
-cd /d/AI/frontend; (npm run -s build >/tmp/fb.log 2>&1; echo $? >/tmp/fb.rc)& (npm run -s lint >/tmp/fl.log 2>&1; echo $? >/tmp/fl.rc)& wait; echo "build $(cat /tmp/fb.rc) lint $(cat /tmp/fl.rc)"; [ "$(cat /tmp/fb.rc)$(cat /tmp/fl.rc)" = 00 ]

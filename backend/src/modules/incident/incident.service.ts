@@ -90,7 +90,7 @@ export class IncidentService {
       const failure = await this.classify(manager, truck.id, dto);
       if (!failure) return { alertId: created.id as string, incidentId: null, duplicate: false, plannedCaseIds: null };
 
-      const { incidentId, plannedCaseIds } = await this.triage(manager, truck.id, failure, dto.delayMinutes);
+      const { incidentId, plannedCaseIds } = await this.triage(manager, truck.id, failure, dto);
       await manager.update(Alert, created.id, { incidentId });
       return { alertId: created.id as string, incidentId, duplicate: false, plannedCaseIds };
     });
@@ -111,9 +111,10 @@ export class IncidentService {
     return temperatureC! < min || temperatureC! > max ? IncidentType.COOLING_FAILURE : null;
   }
 
-  private async triage(manager: EntityManager, truckId: string, failure: IncidentType, delayMinutes = 0): Promise<Triage> {
+  private async triage(manager: EntityManager, truckId: string, failure: IncidentType, { delayMinutes = 0, recordedAt }: CreateAlertDto): Promise<Triage> {
     // Bookings lock the same rows, so each one either commits first and is seen below, or waits and sees the failure.
     await this.truckZoneRepository.lockZones(manager, { truckIds: [truckId] });
+    if (failure === IncidentType.TRAFFIC_DELAY && (await this.hasNewerDelay(manager, truckId, recordedAt))) return { incidentId: null, plannedCaseIds: [] };
     const truck = await manager.findOneByOrFail(Truck, { id: truckId });
     const wasCooling = truck.status === TruckStatus.ACTIVE;
     const cargo = await this.findCargo(manager, truckId);
@@ -128,7 +129,16 @@ export class IncidentService {
     const incident = await this.recordIncident(manager, truck, failure, atRisk.length > 0, lostCooling && !wasCooling);
     if (!incident || atRisk.length === 0) return { incidentId: incident?.id ?? null, plannedCaseIds: [] };
 
-    return { incidentId: incident.id, plannedCaseIds: await this.openCases(manager, incident, atRisk, lostCooling && wasCooling) };
+    return { incidentId: incident.id, plannedCaseIds: await this.openCases(manager, incident, atRisk, lostCooling && wasCooling, recordedAt) };
+  }
+
+  /** Retried alerts can arrive out of order, and only the latest delay is true. */
+  private async hasNewerDelay(manager: EntityManager, truckId: string, recordedAt: number): Promise<boolean> {
+    return await manager
+      .createQueryBuilder(Alert, 'alert')
+      .where('alert.truckId = :truckId AND alert.type = :type', { truckId, type: AlertType.TRAFFIC_DELAY })
+      .andWhere(`(alert.payload->>'recordedAt')::bigint > :recordedAt`, { recordedAt })
+      .getExists();
   }
 
   /** Joins the truck's open incident or starts one. A delay that endangers nothing needs no incident. */
@@ -174,7 +184,7 @@ export class IncidentService {
   }
 
   /** Adds a case per endangered shipment and plans it. Cases that this alert does not affect keep their plans. Returns the planned ones. */
-  private async openCases(manager: EntityManager, incident: Incident, atRisk: CargoOnTruck[], coolingJustLost: boolean): Promise<string[]> {
+  private async openCases(manager: EntityManager, incident: Incident, atRisk: CargoOnTruck[], coolingJustLost: boolean, recordedAt: number): Promise<string[]> {
     const shipmentIds = atRisk.map(({ shipment }) => shipment.id);
     await manager.find(Shipment, { where: { id: In(shipmentIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' } });
     await manager.update(Shipment, { id: In(shipmentIds) }, { status: ShipmentStatus.AT_RISK });
@@ -185,12 +195,14 @@ export class IncidentService {
       lock: { mode: 'pessimistic_write' },
     });
     const lostCooling = incident.type !== IncidentType.TRAFFIC_DELAY;
+    // The cargo has been warming since the sender saw the failure, however late the alert arrives.
+    const lostCoolingAt = Math.min(recordedAt, Date.now());
 
     const plannedCaseIds: string[] = [];
     for (const { shipment, pallets } of atRisk) {
       const existing = undecided.find(({ shipmentId }) => shipmentId === shipment.id);
       if (existing && !coolingJustLost && existing.pallets === pallets) continue;
-      const pickupDeadlineAt = lostCooling ? Date.now() + HOLD_WITHOUT_COOLING_MS[shipment.zone] : null;
+      const pickupDeadlineAt = existing?.pickupDeadlineAt ?? (lostCooling ? lostCoolingAt + HOLD_WITHOUT_COOLING_MS[shipment.zone] : null);
       const rescueCase = existing ?? manager.create(RescueCase, { incidentId: incident.id, shipmentId: shipment.id, pallets, status: RescueCaseStatus.OPEN });
       const { id } = await manager.save(Object.assign(rescueCase, { pickupDeadlineAt }));
       await this.rescueCaseService.replan(manager, id);

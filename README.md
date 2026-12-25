@@ -27,7 +27,8 @@ Open **Simulator** and run the four cards. Each one sends real HTTP requests to 
 | Alert flood | A failed truck sends 100 alerts, half of them duplicates | One incident, with safe plans ready |
 | Conflicting dispatchers | 20 managers approve competing plans in the same second | One wins, 19 are refused, and all 20 are in the audit trail |
 
-Then try a rescue by hand:
+Then try a rescue by hand. If the app has been running for a few hours, click *Reset demo data* first: the trucks and deadlines
+are set relative to the time of seeding.
 
 1. On **Fleet**, choose *Report problem → Breakdown* for TRK-201. You land on its incident, with a deadline and safe plans for each shipment.
 2. Open the same page in a second tab and pick another manager under *Acting as*.
@@ -95,6 +96,7 @@ flowchart LR
 ## Known limits
 
 - One API instance. Live updates, the AI queue and the simulator lock are held in memory.
+- A delay that clears up does not close the rescue it opened. A manager still has to decide it.
 - Travel time uses straight-line distance and a fixed speed, not live traffic.
 - There is no login, as the brief asks. *Acting as* only sets the name on the audit entry.
 - *Reset demo data* and the simulator clear all data, including the audit trail. They exist for this demo only.
@@ -102,7 +104,7 @@ flowchart LR
 ## Tests
 
 The integration tests run against a real Postgres. `npm run db:test:start` starts a throwaway one on port 5544, without Docker.
-It needs the Postgres tools (`initdb`, `pg_ctl`) installed.
+It needs `initdb` and `pg_ctl` on your PATH, or their folder in `PG_BIN`.
 
 ```bash
 cd backend && npm ci
@@ -110,4 +112,4 @@ npm test
 npm run db:test:start && npm run test:int; npm run db:test:stop
 ```
 
-CI also runs the Docker command above on a clean machine, runs all four scenarios, and waits for the AI model to rank a rescue.
+The CI workflow also runs the Docker command above on a clean machine, runs all four scenarios, and waits for the AI model to rank a rescue.

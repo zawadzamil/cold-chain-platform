@@ -38,5 +38,6 @@ export class CreateAlertDto {
 
   /** When the sender saw the event, in epoch milliseconds */
   @IsInt({ message: 'recordedAt must be in epoch milliseconds' })
+  @Min(1_000_000_000_000, { message: 'recordedAt must be in epoch milliseconds, not seconds' })
   recordedAt: number;
 }

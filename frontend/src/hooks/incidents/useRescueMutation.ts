@@ -6,7 +6,7 @@ import IncidentService from '../../services/IncidentService';
 import type { RescueCase, RescuePlan } from '../../types/api';
 import { getErrorMessage } from '../../utils/GenericUtils';
 
-const useRescueMutation = ({ id, version, shipment }: RescueCase) => {
+const useRescueMutation = ({ id, shipment }: RescueCase) => {
   const { message } = App.useApp();
   const { actor } = useActor();
   const queryClient = useQueryClient();
@@ -15,7 +15,8 @@ const useRescueMutation = ({ id, version, shipment }: RescueCase) => {
   const onError = (error: unknown) => void message.error(getErrorMessage(error), 6);
 
   const approveMutation = useMutation({
-    mutationFn: ({ plan, reason }: { plan: RescuePlan; reason?: string }) => IncidentService.approve(id, { planId: plan.id, version, actor, reason }),
+    mutationFn: ({ plan, version, reason }: { plan: RescuePlan; version: number; reason?: string }) =>
+      IncidentService.approve(id, { planId: plan.id, version, actor, reason }),
     onSuccess: () => void message.success(`Rescue approved for ${shipment.reference}`),
     onError,
     onSettled,

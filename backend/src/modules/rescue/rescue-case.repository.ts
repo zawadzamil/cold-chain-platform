@@ -37,7 +37,7 @@ export class RescueCaseRepository extends Repository<RescueCase> {
       .getRawMany<{ truckId: string; earliest: string }>();
     const earliestByTruck = new Map(spoilage.map(({ truckId, earliest }) => [truckId, Number(earliest)]));
 
-    return trucks.map(({ id, code, status, destinationHubId, lat, lng, reliability, zones }) => ({
+    return trucks.map(({ id, code, status, destinationHubId, lat, lng, reliability, etaAt, zones }) => ({
       id,
       code,
       status,
@@ -45,6 +45,7 @@ export class RescueCaseRepository extends Repository<RescueCase> {
       lat,
       lng,
       reliability,
+      etaAt,
       free: Object.fromEntries(zones.map(({ zone, capacity, booked }) => [zone, capacity - booked])),
       earliestSpoilageAt: earliestByTruck.get(id) ?? null,
     }));

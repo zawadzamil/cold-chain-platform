@@ -76,6 +76,32 @@ describe('Alerts and triage', () => {
     expect((await incidents()).totalElements).toBe(0);
   });
 
+  it('an older delay that arrives late does not overwrite a newer one', async () => {
+    await alert({ type: 'TRAFFIC_DELAY', delayMinutes: 60 });
+    expect((await alert({ type: 'TRAFFIC_DELAY', delayMinutes: 30, recordedAt: Date.now() - 60 * MINUTE_MS })).status).toBe(202);
+    const { eta, scheduled } = await truck();
+    expect(eta - scheduled).toBe(60 * MINUTE_MS);
+  });
+
+  it('never proposes a rescue truck that is itself too late', async () => {
+    await alert({ truckCode: 'TRK-202', type: 'TRAFFIC_DELAY', delayMinutes: 600 });
+    const { cases } = await detail((await alert()).body.incidentId);
+    const pharma = cases.find((item: { shipment: { reference: string } }) => item.shipment.reference === 'PHARMA-001');
+    expect(pharma.rejected).toContainEqual({ truckCode: 'TRK-202', reason: 'MISSES_DELIVERY' });
+    expect(pharma.plans.map(({ legs }: { legs: { truckCode: string }[] }) => legs.map(({ truckCode }) => truckCode))).toEqual([['TRK-203', 'TRK-204']]);
+  });
+
+  it('counts the pickup deadline from when the sender saw the failure', async () => {
+    const recordedAt = Date.now() - 100 * MINUTE_MS;
+    const { cases } = await detail((await alert({ recordedAt })).body.incidentId);
+    const pharma = cases.find((item: { shipment: { reference: string } }) => item.shipment.reference === 'PHARMA-001');
+    expect(pharma.pickupDeadlineAt).toBe(recordedAt + 120 * MINUTE_MS);
+  });
+
+  it('rejects a time in seconds instead of milliseconds', async () => {
+    expect((await alert({ recordedAt: Math.floor(Date.now() / 1000) })).status).toBe(400);
+  });
+
   it('long delay opens cases with no pickup deadline', async () => {
     const { body } = await alert({ type: 'TRAFFIC_DELAY', delayMinutes: 400 });
     const incident = await detail(body.incidentId);

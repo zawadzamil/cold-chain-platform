@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 
 if (process.env.TEST_DB_HOST) process.exit(0); // CI brings its own Postgres.
 
-const bin = process.env.PG_BIN ?? 'C:/Program Files/PostgreSQL/18/bin';
+const bin = process.env.PG_BIN ?? ''; // Empty: found on PATH.
 const data = resolve(import.meta.dirname, '../../.pgtest');
 const run = (tool, args) => execFileSync(join(bin, tool), args, { stdio: 'ignore' });
 const isRunning = () => {

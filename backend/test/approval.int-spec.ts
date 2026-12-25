@@ -184,6 +184,26 @@ describe('Rescue approval', () => {
     expect((await approve({ ...pharma, id: pharma.plans[0].id }, pharma.plans[0])).status).toBe(404);
   });
 
+  it('refuses a replaced plan even when it is sent with the new version', async () => {
+    const id = await breakDown();
+    const old = await caseOf(id, 'PHARMA-001');
+    await t.http.post(`/api/1.0.0/rescue-cases/${old.id}/replan`);
+    const response = await approve(await caseOf(id, 'PHARMA-001'), old.plans[0]);
+    expect(response.status).toBe(409);
+    expect(response.body.message).toContain('plans changed');
+  });
+
+  it('keeps a delayed rescue truck’s delay when the detour is added', async () => {
+    await t.http
+      .post('/api/1.0.0/alerts')
+      .send({ eventId: `approval-${++sequence}`, truckCode: 'TRK-202', type: 'TRAFFIC_DELAY', delayMinutes: 60, recordedAt: Date.now() });
+    const pharma = await caseOf(await breakDown(), 'PHARMA-001');
+    const plan = pharma.plans.find(({ legs }) => legs[0].truckCode === 'TRK-202')!;
+    expect((await approve(pharma, plan, { reason: 'Test' })).status).toBe(200);
+    const [{ delay }] = await t.dataSource.query(`SELECT (eta_at - scheduled_eta_at)::float8 AS delay FROM trucks WHERE code = 'TRK-202'`);
+    expect(delay).toBe(HOUR_MS);
+  });
+
   it('extends the rescue truck ETA to cover the detour', async () => {
     await t.dataSource.query(`UPDATE trucks SET eta_at = 1, scheduled_eta_at = 1 WHERE code = 'TRK-202'`);
     const pharma = await caseOf(await breakDown(), 'PHARMA-001');

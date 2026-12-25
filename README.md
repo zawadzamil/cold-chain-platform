@@ -196,7 +196,6 @@ backend/
 frontend/
   src/pages/        fleet, bookings, incidents, audit, simulator
   nginx.conf        serves the build and proxies the API and live updates
-docs/superpowers/   the design spec and implementation plan written before coding
 .github/workflows/  CI: lint, unit and integration tests, and an end-to-end Docker run
 ```
 

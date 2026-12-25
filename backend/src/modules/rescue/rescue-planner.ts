@@ -66,7 +66,7 @@ export function checkTruck(cargo: CargoAtRisk, truck: RescueTruck, now: number):
   return { ok: true, distanceKm: Math.round(distanceKm * 10) / 10, pickupAt, deliverAt };
 }
 
-/** Builds every safe option: each truck that can take all the cargo, plus one split across the emptiest trucks. */
+/** Builds every safe option: each truck that can take all the cargo, plus one split across trucks too small to take it alone. */
 export function planRescue(cargo: CargoAtRisk, trucks: RescueTruck[], now: number) {
   const rejected: { truckCode: string; reason: RejectReason }[] = [];
   const safe: { truck: RescueTruck; free: number; leg: Omit<RescueLeg, 'pallets'> }[] = [];
@@ -86,7 +86,7 @@ export function planRescue(cargo: CargoAtRisk, trucks: RescueTruck[], now: numbe
 
   const split: RescueLeg[] = [];
   let remaining = cargo.pallets;
-  for (const { free, leg } of [...safe].sort((a, b) => b.free - a.free || a.leg.distanceKm - b.leg.distanceKm)) {
+  for (const { free, leg } of safe.filter((option) => option.free < cargo.pallets).sort((a, b) => b.free - a.free || a.leg.distanceKm - b.leg.distanceKm)) {
     if (remaining === 0) break;
     const pallets = Math.min(free, remaining);
     split.push({ ...leg, pallets });
@@ -101,16 +101,18 @@ export function planRescue(cargo: CargoAtRisk, trucks: RescueTruck[], now: numbe
   return { plans, rejected };
 }
 
-/** Rechecks a proposed plan against current, locked data. */
-export function isPlanStillSafe(cargo: CargoAtRisk, legs: RescueLeg[], trucks: RescueTruck[], now: number): boolean {
-  const total = legs.reduce((sum, { pallets }) => sum + pallets, 0);
-  return (
-    total === cargo.pallets &&
-    legs.every(({ truckId, pallets }) => {
-      const truck = trucks.find(({ id }) => id === truckId);
-      return truck !== undefined && checkTruck(cargo, truck, now).ok && truck.free[cargo.zone]! >= pallets;
-    })
-  );
+/** Rechecks a proposed plan against current, locked data. Returns its legs with fresh times, or null if it is no longer safe. */
+export function recheckPlan(cargo: CargoAtRisk, legs: RescueLeg[], trucks: RescueTruck[], now: number): RescueLeg[] | null {
+  if (legs.reduce((sum, { pallets }) => sum + pallets, 0) !== cargo.pallets) return null;
+  const rechecked: RescueLeg[] = [];
+  for (const leg of legs) {
+    const truck = trucks.find(({ id }) => id === leg.truckId);
+    if (!truck || truck.free[cargo.zone]! < leg.pallets) return null;
+    const check = checkTruck(cargo, truck, now);
+    if (!check.ok) return null;
+    rechecked.push({ ...leg, distanceKm: check.distanceKm, pickupAt: check.pickupAt, deliverAt: check.deliverAt });
+  }
+  return rechecked;
 }
 
 function describePlan(cargo: CargoAtRisk, legs: RescueLeg[], reliability: number): PlanDraft {

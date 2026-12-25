@@ -1,6 +1,6 @@
 import { TemperatureZone } from '../../enums/temperature-zone.enum';
 import { TruckStatus } from '../../enums/truck-status.enum';
-import { CargoAtRisk, checkTruck, isPlanStillSafe, planRescue, RescueTruck } from './rescue-planner';
+import { CargoAtRisk, checkTruck, recheckPlan, planRescue, RescueTruck } from './rescue-planner';
 
 const NOW = 1_800_000_000_000;
 const MINUTE = 60_000;
@@ -102,25 +102,26 @@ describe('planRescue', () => {
   });
 });
 
-describe('isPlanStillSafe', () => {
+describe('recheckPlan', () => {
   const trucks = [truck('A', 10)];
   const [{ legs }] = planRescue(cargo(), trucks, NOW).plans;
 
-  it('holds while nothing has changed', () => {
-    expect(isPlanStillSafe(cargo(), legs, trucks, NOW)).toBe(true);
+  it('keeps a safe plan and refreshes its times', () => {
+    const [leg] = recheckPlan(cargo(), legs, trucks, NOW + HOUR)!;
+    expect(leg).toEqual({ ...legs[0], pickupAt: legs[0].pickupAt + HOUR, deliverAt: legs[0].deliverAt + HOUR });
   });
 
   it('fails once a truck lacks space, fails or disappears', () => {
-    expect(isPlanStillSafe(cargo(), legs, [truck('A', 10, { free: { [TemperatureZone.CHILLED]: 5 } })], NOW)).toBe(false);
-    expect(isPlanStillSafe(cargo(), legs, [truck('A', 10, { status: TruckStatus.BROKEN_DOWN })], NOW)).toBe(false);
-    expect(isPlanStillSafe(cargo(), legs, [], NOW)).toBe(false);
+    expect(recheckPlan(cargo(), legs, [truck('A', 10, { free: { [TemperatureZone.CHILLED]: 5 } })], NOW)).toBeNull();
+    expect(recheckPlan(cargo(), legs, [truck('A', 10, { status: TruckStatus.BROKEN_DOWN })], NOW)).toBeNull();
+    expect(recheckPlan(cargo(), legs, [], NOW)).toBeNull();
   });
 
   it('fails once too much time has passed', () => {
-    expect(isPlanStillSafe(cargo(), legs, trucks, NOW + 2 * HOUR)).toBe(false);
+    expect(recheckPlan(cargo(), legs, trucks, NOW + 2 * HOUR)).toBeNull();
   });
 
   it('fails when the plan no longer covers the cargo', () => {
-    expect(isPlanStillSafe(cargo({ pallets: 7 }), legs, trucks, NOW)).toBe(false);
+    expect(recheckPlan(cargo({ pallets: 7 }), legs, trucks, NOW)).toBeNull();
   });
 });
